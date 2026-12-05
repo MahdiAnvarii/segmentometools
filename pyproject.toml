@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "segmentometools"
+dynamic = ["version"]
+description = "Segmentome profiles of WGBS methylomes with pretrained Bayesian HMMs"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Mahdi Anvari"}, {name = "Niloofar Torki"}, {name = "Mahya Mehrmohamadi"}]
+requires-python = ">=3.9"
+dependencies = ["numpy", "scipy"]
+
+[project.scripts]
+segmentometools = "segmentometools.cli:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "segmentometools.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+segmentometools = ["data/hg19/models/*.json", "data/hg19/*.npz.xz"]
