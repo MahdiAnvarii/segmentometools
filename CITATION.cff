@@ -3,7 +3,7 @@ message: "If you use segmentometools, please cite the following paper."
 title: "segmentometools"
 type: software
 version: 1.0.0
-date-released: 2026-12-XX
+date-released: 2026-12-05
 license: MIT
 repository-code: "https://github.com/MahdiAnvarii/segmentometools"
 authors:
