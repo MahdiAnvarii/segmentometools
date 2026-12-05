@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+type: article
+title: "The Segmentome: a novel representation of the DNA methylome identified by a Bayesian HMM framework"
+authors:
+  - family-names: Anvari
+    given-names: Mahdi
+  - family-names: Torki
+    given-names: Niloofar
+  - family-names: Mehrmohamadi
+    given-names: Mahya
+journal: bioRxiv
+year: 2026
