@@ -1,5 +1,11 @@
 cff-version: 1.2.0
-message: "If you use SegmentomeTools, please cite the following paper."
+message: "If you use segmentometools, please cite the following paper."
+title: "segmentometools"
+type: software
+version: 1.0.0
+date-released: 2026-12-XX
+license: MIT
+repository-code: "https://github.com/MahdiAnvarii/segmentometools"
 authors:
   - family-names: "Anvari"
     given-names: "Mahdi"
@@ -7,7 +13,6 @@ authors:
     given-names: "Niloofar"
   - family-names: "Mehrmohamadi"
     given-names: "Mahya"
-title: "SegmentomeTools"
 preferred-citation:
   type: article
   title: "The Segmentome: a novel representation of the DNA methylome identified by a Bayesian HMM framework"
