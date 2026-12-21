@@ -1,16 +1,20 @@
-"""Pretrained HMMs: parameters, emission log-likelihoods and Viterbi decoding
+"""HMM parameters, model folders, emission log-likelihoods and Viterbi decoding
 (Section 2.5 of the paper)."""
 
 import json
 from dataclasses import dataclass
 from importlib import resources
+from pathlib import Path
 
 import numpy as np
 from scipy.special import betaln
 from scipy.stats import gamma as gamma_dist
 from scipy.stats import poisson
 
+from .reference import AUTOSOMES
+
 STATES = ["unmethylated", "transition", "methylated"]
+PUBLISHED = "published hg19 models (trained on GSM5652222)"
 
 _EPS = 1e-8          # clipping of [0, 1] features; added to inflation probabilities
 _BOUND = 1e-6        # features within this distance of 0 or 1 use the inflation terms
@@ -40,33 +44,85 @@ def _a(x):
     return np.asarray(x, dtype=np.float64)
 
 
-def load_models(chroms) -> dict:
-    """Load the pretrained hg19 model of each chromosome."""
-    folder = resources.files("segmentometools") / "data" / "hg19" / "models"
+# --------------------------------------------------------------------------- #
+# Model folders: one <chrom>.json per chromosome
+# --------------------------------------------------------------------------- #
+def published_model_dir():
+    return resources.files("segmentometools") / "data" / "hg19" / "models"
+
+
+def model_chromosomes(folder=None):
+    """Autosomes that have a model in ``folder`` (default: the published models)."""
+    folder = published_model_dir() if folder is None else Path(folder)
+    return [c for c in AUTOSOMES if (folder / f"{c}.json").is_file()]
+
+
+def model_from_dict(p) -> HMM:
+    e = p["emissions"]
+    m, c = e["methylation_fraction"], e["local_cpg_correlation"]
+    h, n = e["read_pattern_entropy"], e["cpg_count"]
+    return HMM(
+        chrom=p["chrom"],
+        start_prob=_a(p["start_prob"]), transition=_a(p["transition_matrix"]),
+        meth_p0=_a(m["p_zero"]), meth_p1=_a(m["p_one"]),
+        meth_alpha=_a(m["alpha"]), meth_beta=_a(m["beta"]),
+        corr_p0=_a(c["p_zero"]), corr_p1=_a(c["p_one"]),
+        corr_alpha=_a(c["alpha"]), corr_beta=_a(c["beta"]),
+        entropy_p0=_a(h["p_zero"]), entropy_shape=_a(h["shape"]),
+        entropy_scale=_a(h["scale"]),
+        cpg_lambda=_a(n["lambda"]),
+    )
+
+
+def model_to_dict(hmm: HMM) -> dict:
+    """Parameters in the JSON layout of the published models (exact floats)."""
+    v = lambda x: np.asarray(x, dtype=np.float64).tolist()  # noqa: E731
+    return {
+        "format_version": 1,
+        "chrom": hmm.chrom,
+        "genome": "hg19",
+        "states": STATES,
+        "start_prob": v(hmm.start_prob),
+        "transition_matrix": v(hmm.transition),
+        "emissions": {
+            "methylation_fraction": {
+                "distribution": "zero_one_inflated_beta",
+                "p_zero": v(hmm.meth_p0), "p_one": v(hmm.meth_p1),
+                "alpha": v(hmm.meth_alpha), "beta": v(hmm.meth_beta)},
+            "local_cpg_correlation": {
+                "distribution": "zero_one_inflated_beta",
+                "input_transform": "(x + 1) / 2",
+                "p_zero": v(hmm.corr_p0), "p_one": v(hmm.corr_p1),
+                "alpha": v(hmm.corr_alpha), "beta": v(hmm.corr_beta)},
+            "read_pattern_entropy": {
+                "distribution": "zero_inflated_gamma",
+                "p_zero": v(hmm.entropy_p0), "shape": v(hmm.entropy_shape),
+                "scale": v(hmm.entropy_scale)},
+            "cpg_count": {"distribution": "poisson", "lambda": v(hmm.cpg_lambda)},
+        },
+    }
+
+
+def save_model(path, hmm: HMM, extra=None):
+    p = model_to_dict(hmm)
+    p.update(extra or {})
+    Path(path).write_text(json.dumps(p, indent=2) + "\n")
+
+
+def load_models(chroms, folder=None) -> dict:
+    """Load the model of each chromosome from ``folder`` (default: published models)."""
+    folder = published_model_dir() if folder is None else Path(folder)
     models = {}
     for chrom in chroms:
         path = folder / f"{chrom}.json"
         if not path.is_file():
-            raise FileNotFoundError(f"The model for {chrom} is missing from the "
-                                    f"installation ({path}).")
-        p = json.loads(path.read_text())
-        e = p["emissions"]
-        m, c = e["methylation_fraction"], e["local_cpg_correlation"]
-        h, n = e["read_pattern_entropy"], e["cpg_count"]
-        models[chrom] = HMM(
-            chrom=chrom,
-            start_prob=_a(p["start_prob"]), transition=_a(p["transition_matrix"]),
-            meth_p0=_a(m["p_zero"]), meth_p1=_a(m["p_one"]),
-            meth_alpha=_a(m["alpha"]), meth_beta=_a(m["beta"]),
-            corr_p0=_a(c["p_zero"]), corr_p1=_a(c["p_one"]),
-            corr_alpha=_a(c["alpha"]), corr_beta=_a(c["beta"]),
-            entropy_p0=_a(h["p_zero"]), entropy_shape=_a(h["shape"]),
-            entropy_scale=_a(h["scale"]),
-            cpg_lambda=_a(n["lambda"]),
-        )
+            raise FileNotFoundError(f"No model for {chrom} in {folder}")
+        models[chrom] = model_from_dict(json.loads(path.read_text()))
     return models
 
 
+# --------------------------------------------------------------------------- #
+# Emissions
 # --------------------------------------------------------------------------- #
 def _inflated_beta(raw, clipped, is0, is1, mid, p0, p1, a, b):
     out = np.empty(len(raw))
@@ -79,10 +135,14 @@ def _inflated_beta(raw, clipped, is0, is1, mid, p0, p1, a, b):
     return out
 
 
-def log_emissions(hmm: HMM, X):
-    """Log emission probability of each window (rows) in each state (columns)."""
+def emission_terms(hmm: HMM, X):
+    """Log-likelihood of each feature, per window (rows) and state (columns).
+
+    Returns four (T, 3) arrays: methylation fraction, local CpG correlation,
+    entropy and number of CpGs.
+    """
     T = X.shape[0]
-    logB = np.zeros((T, 3))
+    terms = [np.zeros((T, 3)) for _ in range(4)]
 
     meth_raw = X[:, 0]
     meth = np.clip(meth_raw, _EPS, 1 - _EPS)
@@ -103,23 +163,32 @@ def log_emissions(hmm: HMM, X):
     num_cpg = np.maximum(np.rint(X[:, 3]).astype(int), 0)
 
     for k in range(3):
-        log_meth = _inflated_beta(meth_raw, meth, meth_is0, meth_is1, meth_mid,
-                                  hmm.meth_p0[k], hmm.meth_p1[k],
-                                  hmm.meth_alpha[k], hmm.meth_beta[k])
-        log_corr = _inflated_beta(corr_raw, corr, corr_is0, corr_is1, corr_mid,
-                                  hmm.corr_p0[k], hmm.corr_p1[k],
-                                  hmm.corr_alpha[k], hmm.corr_beta[k])
+        terms[0][:, k] = _inflated_beta(meth_raw, meth, meth_is0, meth_is1, meth_mid,
+                                        hmm.meth_p0[k], hmm.meth_p1[k],
+                                        hmm.meth_alpha[k], hmm.meth_beta[k])
+        terms[1][:, k] = _inflated_beta(corr_raw, corr, corr_is0, corr_is1, corr_mid,
+                                        hmm.corr_p0[k], hmm.corr_p1[k],
+                                        hmm.corr_alpha[k], hmm.corr_beta[k])
         log_entropy = np.empty(T)
         log_entropy[entropy_is0] = np.log(hmm.entropy_p0[k] + _EPS)
         log_entropy[entropy_pos] = (np.log(max(1.0 - hmm.entropy_p0[k], _EPS))
                                     + gamma_dist.logpdf(entropy[entropy_pos],
                                                         a=hmm.entropy_shape[k],
                                                         scale=hmm.entropy_scale[k]))
-        log_cpg = poisson.logpmf(num_cpg, mu=hmm.cpg_lambda[k])
-        logB[:, k] = log_meth + log_corr + log_entropy + log_cpg
-    return logB
+        terms[2][:, k] = log_entropy
+        terms[3][:, k] = poisson.logpmf(num_cpg, mu=hmm.cpg_lambda[k])
+    return terms
 
 
+def log_emissions(hmm: HMM, X):
+    """Log emission probability of each window (rows) in each state (columns)."""
+    meth, corr, entropy, cpg = emission_terms(hmm, X)
+    return meth + corr + entropy + cpg
+
+
+# --------------------------------------------------------------------------- #
+# Decoding
+# --------------------------------------------------------------------------- #
 def viterbi(hmm: HMM, logB):
     """Most probable state path (0 unmethylated, 1 transition, 2 methylated)."""
     T = logB.shape[0]
