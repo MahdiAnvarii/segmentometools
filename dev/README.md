@@ -26,9 +26,27 @@ python3 dev/build_reference.py <wgbs_tools>/references/hg19/CpG.bed.gz
 python3 dev/verify_features.py GSM5652222_Oligodendrocytes-Z0000042N.pat.gz exported/reference
 
 # segments of any atlas sample
-segmentometools SAMPLE.pat.gz
+segmentometools segment SAMPLE.pat.gz
 python3 dev/verify_segments.py SAMPLE.segmentome.tsv chr*/Segments_SAMPLE.bed
+
+# training: retrain on GSM5652222 and compare with the published models
+segmentometools train GSM5652222_Oligodendrocytes-Z0000042N.pat.gz -o retrained --threads 4
+python3 dev/verify_training.py retrained
 ```
+
+Results:
+
+* Segmentation (version 1.0.0, unchanged since): features and Viterbi states identical for
+  all 22 chromosomes of GSM5652222; segments identical for GSM5652222 (1,873,564) and
+  GSM5652176 (1,984,045).
+* Training (version 1.1.0): `segmentometools train` and the original training code
+  (`Model_3.py`) were run on the same synthetic data in the same software environment.
+  Every parameter, every log-likelihood value and the per-iteration log were identical,
+  both for runs that converged and for runs that reached the iteration limit. The
+  published models record the log-likelihood history of the original training, which
+  `verify_training.py` compares with a retraining on GSM5652222. k-means and the
+  optimiser can differ slightly between scikit-learn and scipy versions, so a retraining
+  in another software environment may differ in the last digits.
 
 ## Unit tests
 
