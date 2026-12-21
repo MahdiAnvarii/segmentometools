@@ -1,9 +1,9 @@
 cff-version: 1.2.0
-message: "If you use segmentometools, please cite the following paper."
+message: "If you use segmentometools, please cite: Anvari M, Torki N, Mehrmohamadi M. The Segmentome: a novel representation of the DNA methylome identified by a Bayesian HMM framework. bioRxiv 2026, doi:10.64898/2026.11.01.763464."
 title: "segmentometools"
 type: software
-version: 1.0.0
-date-released: 2026-12-05
+version: 1.1.0
+date-released: 2026-12-21
 license: MIT
 repository-code: "https://github.com/MahdiAnvarii/segmentometools"
 authors:
