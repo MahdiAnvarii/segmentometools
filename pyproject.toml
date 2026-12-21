@@ -10,7 +10,7 @@ readme = "README.md"
 license = {text = "MIT"}
 authors = [{name = "Mahdi Anvari"}, {name = "Niloofar Torki"}, {name = "Mahya Mehrmohamadi"}]
 requires-python = ">=3.9"
-dependencies = ["numpy", "scipy"]
+dependencies = ["numpy", "scipy", "scikit-learn"]
 
 [project.scripts]
 segmentometools = "segmentometools.cli:main"
