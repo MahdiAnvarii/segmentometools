@@ -20,7 +20,7 @@ assert matrix.shape[1] == len(segments), (
     f"but segments has {len(segments):,} entries."
 )
 
-# Read all top-100 biomarker CSVs
+# Read all top biomarker CSVs
 csv_files = glob.glob(
     os.path.join("biomarker", "top25", "*_biomarkers.csv")
 )
