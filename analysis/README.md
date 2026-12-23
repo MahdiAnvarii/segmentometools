@@ -150,9 +150,6 @@ The analysis uses public data only:
 | Single-cell expression | Human Protein Atlas v26.0 |
 | Transcript expression | GTEx v8 |
 
-The segmentome profiles of the 207 atlas samples and of the cfDNA and WBC samples, the
-presence matrices and the biomarker lists are archived at Zenodo (doi: XXXX).
-
 Paths to input files are set at the top of each script and notebook; change them to
 the locations of your copies.
 
